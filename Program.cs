@@ -7,6 +7,11 @@ internal static class Program
 
     private static readonly string ErrorLog = Path.Combine(DataFolder, "error.log");
 
+    private const string ShowEventName = "MinScreenGrabber_ShowWindow";
+
+    /// <summary>Signalled when the app is started again from the Start menu.</summary>
+    public static EventWaitHandle ShowEvent { get; private set; } = null!;
+
     [STAThread]
     private static void Main()
     {
@@ -14,9 +19,20 @@ internal static class Program
         using var mutex = new Mutex(true, "MinScreenGrabber_SingleInstance", out bool isFirst);
         if (!isFirst)
         {
-            MessageBox.Show("MinScreenGrabber is already running.", "MinScreenGrabber");
+            // Already running: ask the running copy to show its window, then quit
+            try
+            {
+                using var existing = EventWaitHandle.OpenExisting(ShowEventName);
+                existing.Set();
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                MessageBox.Show("MinScreenGrabber is already running.", "MinScreenGrabber");
+            }
             return;
         }
+
+        ShowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
 
         // Log crashes instead of just disappearing
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);

@@ -25,6 +25,8 @@ public sealed class MainForm : Form
     private readonly TextBox _folderBox = new() { Width = 300 };
     private readonly TextBox _videoFolderBox = new() { Width = 300 };
     private readonly CheckBox _clipboardBox = new() { Text = "Also copy screenshots to clipboard", AutoSize = true, Checked = true };
+    private readonly CheckBox _computerSoundBox = new() { Text = "Record computer sound", AutoSize = true, Checked = true };
+    private readonly CheckBox _micBox = new() { Text = "Record microphone", AutoSize = true };
     private readonly ComboBox _fpsBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 70 };
     private readonly Button _videoButton = new() { Text = "Take video  (Shift+PrtSc / F10)", AutoSize = true, Padding = new Padding(6) };
     private readonly Button _fixPrtScButton = new() { Text = "Let MinScreenGrabber use PrtSc...", AutoSize = true, Padding = new Padding(6), Visible = false };
@@ -93,6 +95,7 @@ public sealed class MainForm : Form
         root.Controls.Add(Row(FixedLabel("Pictures:"), _folderBox, browseButton));
         root.Controls.Add(Row(FixedLabel("Videos:"), _videoFolderBox, browseVideoButton));
         root.Controls.Add(Row(FixedLabel("Video fps:"), _fpsBox));
+        root.Controls.Add(Row(_computerSoundBox, _micBox));
         root.Controls.Add(Row(_clipboardBox));
         root.Controls.Add(Row(captureButton, _videoButton));
         _fixPrtScButton.Click += (_, _) => OpenPrintScreenSettings();
@@ -224,14 +227,15 @@ public sealed class MainForm : Form
         var recorder = new Recorder(ffmpeg);
         _frame = new FrameOverlay(region);
         _frame.Show();
-        if (wasVisible) WindowState = FormWindowState.Minimized; // keep the window out of the video
 
         try
         {
-            await recorder.StartAsync(region, (int)_fpsBox.SelectedItem!, VideoCrf, VideoFolder);
+            await recorder.StartAsync(region, (int)_fpsBox.SelectedItem!, VideoCrf, VideoFolder,
+                _computerSoundBox.Checked, _micBox.Checked);
             _recorder = recorder;
             RegisterHotKey(Handle, HotkeyEscape, MOD_NOREPEAT, (uint)Keys.Escape); // Esc = stop video
             _statusLabel.Text = $"Recording {region.Width} x {region.Height}...  press Esc or Stop to end";
+            if (recorder.Warnings.Count > 0) _statusLabel.Text += "\n" + string.Join("\n", recorder.Warnings);
 
             // Stop bar with timer, only visible while recording
             _bar = new RecordingBar(region);
@@ -443,12 +447,12 @@ public sealed class MainForm : Form
 
     // ---------- Shared helpers ----------
 
-    /// <summary>Hides our windows and grabs the whole desktop.</summary>
-    private async Task<Bitmap> GrabDesktopAsync(bool hideMain)
+    /// <summary>Gets our windows out of the way and grabs the whole desktop.</summary>
+    private async Task<Bitmap> GrabDesktopAsync(bool minimizeMain)
     {
         _launcher?.Hide();
-        if (hideMain) Hide();
-        await Task.Delay(250); // let the windows disappear first
+        if (minimizeMain) WindowState = FormWindowState.Minimized; // stays on the taskbar
+        await Task.Delay(minimizeMain ? 400 : 150); // let the minimize animation finish
         return ScreenCapture.CaptureDesktop();
     }
 
@@ -459,14 +463,11 @@ public sealed class MainForm : Form
         return selector.ShowDialog() == DialogResult.OK ? selector.SelectedArea : null;
     }
 
+    /// <summary>Brings the floating button back. The main window stays minimized after a capture.</summary>
     private void RestoreWindows(bool showMain)
     {
         _launcher?.Show();
-        if (showMain)
-        {
-            Show();
-            Activate();
-        }
+        _ = showMain; // window is opened again from the taskbar, Start menu or the button menu
     }
 
     private void BrowseFolder(TextBox target, string title)
@@ -496,6 +497,8 @@ public sealed class MainForm : Form
     {
         Show();
         WindowState = FormWindowState.Normal;
+        TopMost = true;  // force to front, then back to normal
+        TopMost = false;
         Activate();
     }
 
@@ -509,6 +512,12 @@ public sealed class MainForm : Form
         base.OnShown(e);
         _launcher = new FloatingLauncher(this);
         _launcher.Show();
+
+        // Started again from the Start menu -> show this window
+        ThreadPool.RegisterWaitForSingleObject(Program.ShowEvent, (_, _) =>
+        {
+            if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(ShowSettings));
+        }, null, Timeout.Infinite, false);
 
         // Check for FFmpeg once at startup (while the window is still visible for the dialog)
         if (FfmpegLocator.Find() == null) await EnsureFfmpegAsync();

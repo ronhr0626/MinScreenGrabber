@@ -36,6 +36,11 @@ powershell -ExecutionPolicy Bypass -File .\Uninstall.ps1
 Windows bruker PrtSc til Utklippsverktøyet. Trykk **"Let MinScreenGrabber use PrtSc..."** i vinduet,
 og slå AV "Use the Print screen key to open screen capture". Programmet tar over PrtSc innen 30 sekunder.
 
+## Lyd
+- **Record computer sound**: det du hører (spill, YouTube osv.) – på som standard
+- **Record microphone**: standard-mikrofonen i Windows – av som standard
+- Begge kan være på samtidig; de mikses til ett lydspor i MP4-en
+
 ## Mapper
 - Skjermbilder: `D:\Skjermbilder` (eller Bilder\Skjermbilder)
 - Video: `D:\Skjermopptak` (eller Videoer\Skjermopptak)
